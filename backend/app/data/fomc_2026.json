@@ -1,0 +1,12 @@
+{
+  "events": [
+    { "date": "2026-01-28", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-03-18", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-04-29", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-06-17", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-07-29", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-09-16", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-10-28", "type": "fomc", "label": "FOMC Meeting" },
+    { "date": "2026-12-09", "type": "fomc", "label": "FOMC Meeting" }
+  ]
+}
