@@ -30,6 +30,18 @@ class FileCache:
         except (json.JSONDecodeError, OSError):
             return None
 
+    def get_stale(self, key: str) -> dict | None:
+        """Return cached data regardless of age, or None if no cache exists."""
+        path = self._cache_path(key)
+        if not path.exists():
+            return None
+
+        try:
+            with open(path, "r") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            return None
+
     def set(self, key: str, data: dict) -> None:
         """Write data as JSON to cache_dir/key.json with current timestamp."""
         path = self._cache_path(key)

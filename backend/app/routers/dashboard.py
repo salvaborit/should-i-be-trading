@@ -190,6 +190,13 @@ async def get_dashboard(
         )
     except Exception as e:
         logger.error(f"Data fetching failed: {e}")
+        stale = cache.get_stale(cache_key)
+        if stale is not None:
+            age_seconds = cache.age(cache_key)
+            age_min = int(age_seconds / 60) if age_seconds else 0
+            stale["data_warning"] = f"Using cached data from {age_min} minutes ago - live fetch failed"
+            logger.warning(f"Serving stale cache for {cache_key} (age: {age_min}m)")
+            return DashboardResponse(**stale)
         raise HTTPException(
             status_code=503,
             detail={"error": "Market data unavailable", "retry_after": 30},
@@ -197,6 +204,13 @@ async def get_dashboard(
 
     # Validate we got some data
     if not market_data.ohlcv:
+        stale = cache.get_stale(cache_key)
+        if stale is not None:
+            age_seconds = cache.age(cache_key)
+            age_min = int(age_seconds / 60) if age_seconds else 0
+            stale["data_warning"] = f"Using cached data from {age_min} minutes ago - live fetch failed"
+            logger.warning(f"Serving stale cache for {cache_key} (age: {age_min}m)")
+            return DashboardResponse(**stale)
         raise HTTPException(
             status_code=503,
             detail={"error": "Market data unavailable", "retry_after": 30},

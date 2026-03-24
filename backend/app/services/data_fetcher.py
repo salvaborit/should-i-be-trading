@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -10,6 +11,12 @@ import pandas as pd
 import yfinance as yf
 
 logger = logging.getLogger(__name__)
+
+# Enable yfinance built-in retries for resilience against transient failures
+try:
+    yf.config.network.retries = 3
+except AttributeError:
+    yf.set_config(retries=3)
 
 ALL_TICKERS = [
     "SPY", "QQQ", "^VIX", "^VVIX", "DX-Y.NYB", "^TNX",
@@ -44,56 +51,73 @@ def _download_market_data() -> MarketData:
     """
     result = MarketData()
 
-    try:
-        data = yf.download(
-            tickers=ALL_TICKERS,
-            period="1y",
-            interval="1d",
-            group_by="ticker",
-            threads=True,
-        )
+    max_attempts = 3
+    retry_delay = 2
+    data = None
 
-        if data.empty:
-            logger.error("yfinance returned empty DataFrame")
-            return result
+    for attempt in range(1, max_attempts + 1):
+        try:
+            data = yf.download(
+                tickers=ALL_TICKERS,
+                period="1y",
+                interval="1d",
+                group_by="ticker",
+                threads=True,
+            )
 
-        for ticker in ALL_TICKERS:
-            try:
-                if len(ALL_TICKERS) == 1:
-                    ticker_df = data.copy()
-                else:
-                    ticker_df = data[ticker].copy()
+            if data is not None and not data.empty:
+                break
 
-                # Drop rows where all values are NaN
-                ticker_df = ticker_df.dropna(how="all")
+            logger.warning(f"yfinance returned empty DataFrame (attempt {attempt}/{max_attempts})")
+            if attempt < max_attempts:
+                time.sleep(retry_delay)
 
-                if ticker_df.empty:
-                    logger.warning(f"No data returned for {ticker}")
-                    continue
+        except Exception as e:
+            logger.warning(f"yfinance download failed (attempt {attempt}/{max_attempts}): {e}")
+            if attempt < max_attempts:
+                time.sleep(retry_delay)
+            else:
+                logger.error(f"yfinance download failed after {max_attempts} attempts: {e}")
+                return result
 
-                # Flatten MultiIndex columns if present
-                if isinstance(ticker_df.columns, pd.MultiIndex):
-                    ticker_df.columns = ticker_df.columns.get_level_values(-1)
+    if data is None or data.empty:
+        logger.error("yfinance returned empty DataFrame after all retry attempts")
+        return result
 
-                result.ohlcv[ticker] = ticker_df
+    for ticker in ALL_TICKERS:
+        try:
+            if len(ALL_TICKERS) == 1:
+                ticker_df = data.copy()
+            else:
+                ticker_df = data[ticker].copy()
 
-                # Get latest close price
-                close_col = None
-                for col_name in ["Close", "close", "Adj Close"]:
-                    if col_name in ticker_df.columns:
-                        close_col = col_name
-                        break
+            # Drop rows where all values are NaN
+            ticker_df = ticker_df.dropna(how="all")
 
-                if close_col is not None:
-                    last_close = ticker_df[close_col].dropna().iloc[-1]
-                    result.current_prices[ticker] = float(last_close)
-
-            except (KeyError, IndexError) as e:
-                logger.warning(f"Failed to process {ticker}: {e}")
+            if ticker_df.empty:
+                logger.warning(f"No data returned for {ticker}")
                 continue
 
-    except Exception as e:
-        logger.error(f"yfinance download failed: {e}")
+            # Flatten MultiIndex columns if present
+            if isinstance(ticker_df.columns, pd.MultiIndex):
+                ticker_df.columns = ticker_df.columns.get_level_values(-1)
+
+            result.ohlcv[ticker] = ticker_df
+
+            # Get latest close price
+            close_col = None
+            for col_name in ["Close", "close", "Adj Close"]:
+                if col_name in ticker_df.columns:
+                    close_col = col_name
+                    break
+
+            if close_col is not None:
+                last_close = ticker_df[close_col].dropna().iloc[-1]
+                result.current_prices[ticker] = float(last_close)
+
+        except (KeyError, IndexError) as e:
+            logger.warning(f"Failed to process {ticker}: {e}")
+            continue
 
     return result
 

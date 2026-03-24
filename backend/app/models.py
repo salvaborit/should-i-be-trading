@@ -65,3 +65,4 @@ class DashboardResponse(BaseModel):
     categories: dict[str, CategoryResult]
     execution_window: ExecutionResult
     sector_heatmap: list[SectorHeatmapEntry]
+    data_warning: Optional[str] = None
